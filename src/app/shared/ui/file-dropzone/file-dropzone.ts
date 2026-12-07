@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  HostListener,
   input,
   output,
   signal,
@@ -24,6 +25,10 @@ export interface RejectedFile {
  * Em modo múltiplo o `<input>` ganha o atributo `multiple` (o leitor de tela
  * anuncia "vários arquivos") e cada recusa é reportada por nome via
  * `filesRejected`, permitindo mensagem individual acessível por item.
+ *
+ * Colar (Ctrl+V): também aceita imagens da área de transferência. Como pode
+ * haver mais de um dropzone na tela, o `paste` só é consumido pelo dropzone
+ * sob o MOUSE (hover) ou com FOCO dentro dele — evita colar em vários de uma vez.
  */
 @Component({
   selector: 'app-file-dropzone',
@@ -52,6 +57,10 @@ export class FileDropzone {
   readonly filesRejected = output<RejectedFile[]>();
 
   readonly dragging = signal(false);
+  /** Mouse sobre o dropzone — habilita colar (Ctrl+V) neste. */
+  private readonly hover = signal(false);
+  /** Foco dentro do dropzone (botão/input) — também habilita colar. */
+  private readonly focusWithin = signal(false);
 
   get acceptAttr(): string {
     return this.accept().join(',');
@@ -69,18 +78,63 @@ export class FileDropzone {
   onDrop(event: DragEvent): void {
     event.preventDefault();
     this.dragging.set(false);
-    void this.ingest(event.dataTransfer?.files ?? null);
+    void this.ingest(Array.from(event.dataTransfer?.files ?? []));
   }
 
   onInputChange(event: Event): void {
     const input = event.target as HTMLInputElement;
-    void this.ingest(input.files);
+    void this.ingest(Array.from(input.files ?? []));
     input.value = '';
   }
 
+  onMouseEnter(): void {
+    this.hover.set(true);
+  }
+
+  onMouseLeave(): void {
+    this.hover.set(false);
+  }
+
+  onFocusIn(): void {
+    this.focusWithin.set(true);
+  }
+
+  onFocusOut(): void {
+    this.focusWithin.set(false);
+  }
+
+  /**
+   * Cola imagens da área de transferência (Ctrl+V). Só age se este dropzone
+   * estiver sob o mouse ou com foco — assim a imagem vai para o dropzone certo
+   * quando há vários na tela.
+   */
+  @HostListener('document:paste', ['$event'])
+  onPaste(event: ClipboardEvent): void {
+    if (!this.hover() && !this.focusWithin()) {
+      return;
+    }
+    const items = event.clipboardData?.items;
+    if (!items) {
+      return;
+    }
+    const files: File[] = [];
+    for (const item of Array.from(items)) {
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) {
+          files.push(file);
+        }
+      }
+    }
+    if (files.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    void this.ingest(files);
+  }
+
   /** Roteia para o fluxo single (default) ou o de lote conforme `multiple`. */
-  private ingest(list: FileList | null): Promise<void> {
-    const files = list ? Array.from(list) : [];
+  private ingest(files: File[]): Promise<void> {
     if (files.length === 0) {
       return Promise.resolve();
     }

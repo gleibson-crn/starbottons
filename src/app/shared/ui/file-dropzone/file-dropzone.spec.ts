@@ -121,6 +121,43 @@ describe('FileDropzone — validação de upload', () => {
   });
 });
 
+/** ClipboardEvent falso com um item de arquivo de imagem. */
+function pasteEvent(file: File): ClipboardEvent {
+  const item = { kind: 'file', type: file.type, getAsFile: () => file };
+  return {
+    clipboardData: { items: [item] },
+    preventDefault() {},
+  } as unknown as ClipboardEvent;
+}
+
+describe('FileDropzone — colar (Ctrl+V)', () => {
+  it('cola imagem da área de transferência quando sob o mouse', async () => {
+    const cmp = createDropzone();
+    cmp.onMouseEnter();
+    const file = fileWith('colado.png', 'image/png', 1 * MB, PNG_MAGIC);
+    const accepted = new Promise<File>((resolve) => cmp.fileAccepted.subscribe(resolve));
+    cmp.onPaste(pasteEvent(file));
+    expect(await accepted).toBe(file);
+  });
+
+  it('cola quando o foco está dentro do dropzone', async () => {
+    const cmp = createDropzone();
+    cmp.onFocusIn();
+    const file = fileWith('colado.png', 'image/png', 1 * MB, PNG_MAGIC);
+    const accepted = new Promise<File>((resolve) => cmp.fileAccepted.subscribe(resolve));
+    cmp.onPaste(pasteEvent(file));
+    expect(await accepted).toBe(file);
+  });
+
+  it('IGNORA o colar quando não está sob o mouse nem com foco (evita colar em vários)', () => {
+    const cmp = createDropzone();
+    let emitted = false;
+    cmp.fileAccepted.subscribe(() => (emitted = true));
+    cmp.onPaste(pasteEvent(fileWith('x.png', 'image/png', 1 * MB, PNG_MAGIC)));
+    expect(emitted).toBe(false);
+  });
+});
+
 describe('FileDropzone — rótulo do botão de busca (browseLabel)', () => {
   it('usa "Procurar arquivo" por padrão (não quebra usos atuais)', () => {
     expect(createDropzone().browseLabel()).toBe('Procurar arquivo');

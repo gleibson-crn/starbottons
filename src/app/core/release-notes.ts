@@ -10,6 +10,13 @@ export { APP_VERSION } from './app-version';
 /** Notas de release, em qualquer ordem (o serviço ordena por versão). */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '1.2.17',
+    date: '2026-12-07',
+    notes: [
+      'Colar imagem (Ctrl+V): agora dá para colar uma imagem da área de transferência direto nas áreas de envio — ex.: copiou um print ou uma imagem e cola com Ctrl+V sobre a caixa de "arraste uma imagem". Vale no envio de bottons, fundos, molduras e na imagem avulsa da impressão.',
+    ],
+  },
+  {
     version: '1.2.16',
     date: '2026-11-21',
     notes: [
