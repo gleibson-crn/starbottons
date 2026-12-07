@@ -10,6 +10,13 @@ export { APP_VERSION } from './app-version';
 /** Notas de release, em qualquer ordem (o serviço ordena por versão). */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '1.2.18',
+    date: '2026-12-07',
+    notes: [
+      'Colar com Ctrl+V ficou mais fácil: basta a janela do Star Bottons estar ativa — não precisa mais deixar o mouse em cima da caixa de envio. A imagem colada vai para a caixa de envio que estiver na tela.',
+    ],
+  },
+  {
     version: '1.2.17',
     date: '2026-12-07',
     notes: [

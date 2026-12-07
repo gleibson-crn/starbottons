@@ -1,7 +1,9 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  HostListener,
+  ElementRef,
+  inject,
+  type OnDestroy,
   input,
   output,
   signal,
@@ -26,9 +28,10 @@ export interface RejectedFile {
  * anuncia "vários arquivos") e cada recusa é reportada por nome via
  * `filesRejected`, permitindo mensagem individual acessível por item.
  *
- * Colar (Ctrl+V): também aceita imagens da área de transferência. Como pode
- * haver mais de um dropzone na tela, o `paste` só é consumido pelo dropzone
- * sob o MOUSE (hover) ou com FOCO dentro dele — evita colar em vários de uma vez.
+ * Colar (Ctrl+V): também aceita imagens da área de transferência enquanto a
+ * JANELA DO APP estiver ativa (não precisa deixar o mouse sobre a caixa). Um
+ * coordenador estático escuta o `paste` uma vez e roteia para a caixa VISÍVEL;
+ * havendo mais de uma visível, o hover/foco desempata, senão não cola em nenhuma.
  */
 @Component({
   selector: 'app-file-dropzone',
@@ -37,7 +40,22 @@ export interface RejectedFile {
   templateUrl: './file-dropzone.html',
   styleUrl: './file-dropzone.scss',
 })
-export class FileDropzone {
+export class FileDropzone implements OnDestroy {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  /** Instâncias vivas + 1 listener compartilhado de `paste` (roteia p/ a certa). */
+  private static readonly instances = new Set<FileDropzone>();
+  private static listening = false;
+
+  constructor() {
+    FileDropzone.instances.add(this);
+    FileDropzone.ensureListener();
+  }
+
+  ngOnDestroy(): void {
+    FileDropzone.instances.delete(this);
+    FileDropzone.maybeStopListener();
+  }
   /** MIME types aceitos. */
   readonly accept = input<readonly string[]>(['image/png', 'image/jpeg']);
   /** Tamanho máximo em MB. */
@@ -57,9 +75,9 @@ export class FileDropzone {
   readonly filesRejected = output<RejectedFile[]>();
 
   readonly dragging = signal(false);
-  /** Mouse sobre o dropzone — habilita colar (Ctrl+V) neste. */
+  /** Mouse sobre o dropzone — desempata o colar quando há várias caixas visíveis. */
   private readonly hover = signal(false);
-  /** Foco dentro do dropzone (botão/input) — também habilita colar. */
+  /** Foco dentro do dropzone (botão/input) — desempate secundário do colar. */
   private readonly focusWithin = signal(false);
 
   get acceptAttr(): string {
@@ -103,16 +121,50 @@ export class FileDropzone {
     this.focusWithin.set(false);
   }
 
-  /**
-   * Cola imagens da área de transferência (Ctrl+V). Só age se este dropzone
-   * estiver sob o mouse ou com foco — assim a imagem vai para o dropzone certo
-   * quando há vários na tela.
-   */
-  @HostListener('document:paste', ['$event'])
-  onPaste(event: ClipboardEvent): void {
-    if (!this.hover() && !this.focusWithin()) {
+  /** Garante o único listener de `paste` no document (captura). */
+  private static ensureListener(): void {
+    if (FileDropzone.listening || typeof document === 'undefined') {
       return;
     }
+    document.addEventListener('paste', FileDropzone.handleDocumentPaste, true);
+    FileDropzone.listening = true;
+  }
+
+  /** Remove o listener quando não há mais dropzones vivos. */
+  private static maybeStopListener(): void {
+    if (FileDropzone.instances.size === 0 && FileDropzone.listening) {
+      document.removeEventListener('paste', FileDropzone.handleDocumentPaste, true);
+      FileDropzone.listening = false;
+    }
+  }
+
+  /**
+   * O `paste` só dispara com a janela ATIVA. Roteia a imagem colada para a caixa
+   * de envio VISÍVEL; com várias visíveis, o hover/foco desempata; sem desempate,
+   * não cola (evita colar na caixa errada).
+   */
+  private static handleDocumentPaste = (event: Event): void => {
+    const visible = [...FileDropzone.instances].filter((d) => d.isVisible());
+    if (visible.length === 0) {
+      return;
+    }
+    const target =
+      visible.find((d) => d.hover()) ??
+      visible.find((d) => d.focusWithin()) ??
+      (visible.length === 1 ? visible[0] : null);
+    target?.pasteFromClipboard(event as ClipboardEvent);
+  };
+
+  /** Este dropzone está renderizado/visível na tela? */
+  private isVisible(): boolean {
+    const el = this.host.nativeElement;
+    return typeof el.checkVisibility === 'function'
+      ? el.checkVisibility()
+      : el.offsetParent !== null;
+  }
+
+  /** Extrai as imagens da área de transferência e as envia por `ingest`. */
+  pasteFromClipboard(event: ClipboardEvent): void {
     const items = event.clipboardData?.items;
     if (!items) {
       return;

@@ -126,34 +126,28 @@ function pasteEvent(file: File): ClipboardEvent {
   const item = { kind: 'file', type: file.type, getAsFile: () => file };
   return {
     clipboardData: { items: [item] },
-    preventDefault() {},
+    preventDefault: () => undefined,
   } as unknown as ClipboardEvent;
 }
 
 describe('FileDropzone — colar (Ctrl+V)', () => {
-  it('cola imagem da área de transferência quando sob o mouse', async () => {
+  it('aceita imagem colada da área de transferência', async () => {
     const cmp = createDropzone();
-    cmp.onMouseEnter();
     const file = fileWith('colado.png', 'image/png', 1 * MB, PNG_MAGIC);
     const accepted = new Promise<File>((resolve) => cmp.fileAccepted.subscribe(resolve));
-    cmp.onPaste(pasteEvent(file));
+    cmp.pasteFromClipboard(pasteEvent(file));
     expect(await accepted).toBe(file);
   });
 
-  it('cola quando o foco está dentro do dropzone', async () => {
-    const cmp = createDropzone();
-    cmp.onFocusIn();
-    const file = fileWith('colado.png', 'image/png', 1 * MB, PNG_MAGIC);
-    const accepted = new Promise<File>((resolve) => cmp.fileAccepted.subscribe(resolve));
-    cmp.onPaste(pasteEvent(file));
-    expect(await accepted).toBe(file);
-  });
-
-  it('IGNORA o colar quando não está sob o mouse nem com foco (evita colar em vários)', () => {
+  it('ignora quando não há imagem na área de transferência', () => {
     const cmp = createDropzone();
     let emitted = false;
     cmp.fileAccepted.subscribe(() => (emitted = true));
-    cmp.onPaste(pasteEvent(fileWith('x.png', 'image/png', 1 * MB, PNG_MAGIC)));
+    const semImagem = {
+      clipboardData: { items: [] },
+      preventDefault: () => undefined,
+    } as unknown as ClipboardEvent;
+    cmp.pasteFromClipboard(semImagem);
     expect(emitted).toBe(false);
   });
 });
